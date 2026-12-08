@@ -1,0 +1,69 @@
+name: kata5-load-balancer
+
+services:
+  consul:
+    image: hashicorp/consul:1.20
+    command: agent -dev -client=0.0.0.0 -recursor=127.0.0.11
+    ports:
+      - "8500:8500"
+    healthcheck:
+      test: ["CMD", "consul", "operator", "raft", "list-peers"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  nginx:
+    image: nginx:1.27.3
+    depends_on:
+      consul:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+    volumes:
+      - "./webservice.conf:/etc/nginx/conf.d/default.conf:ro"
+
+  f1-v1:
+    build: ../fibonacci-service
+    command: ["f1-v1", "f1-v1", "8080", "http://consul:8500", "fibonacci_service_v1"]
+    depends_on:
+      consul:
+        condition: service_healthy
+
+  f2-v1:
+    build: ../fibonacci-service
+    command: ["f2-v1", "f2-v1", "8080", "http://consul:8500", "fibonacci_service_v1"]
+    depends_on:
+      consul:
+        condition: service_healthy
+
+  f3-v1:
+    build: ../fibonacci-service
+    profiles: ["extra"]
+    command: ["f3-v1", "f3-v1", "8080", "http://consul:8500", "fibonacci_service_v1"]
+    depends_on:
+      consul:
+        condition: service_healthy
+
+  f1-v2:
+    build: ../fibonacci-service
+    command: ["f1-v2", "f1-v2", "8080", "http://consul:8500", "fibonacci_service_v2"]
+    depends_on:
+      consul:
+        condition: service_healthy
+
+  f2-v2:
+    build: ../fibonacci-service
+    command: ["f2-v2", "f2-v2", "8080", "http://consul:8500", "fibonacci_service_v2"]
+    depends_on:
+      consul:
+        condition: service_healthy
+
+  client:
+    build: ../fibonacci-client
+    command: ["http://nginx:80"]
+    depends_on:
+      - nginx
+      - f1-v1
+      - f2-v1
+      - f1-v2
+      - f2-v2
